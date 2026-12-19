@@ -77,7 +77,7 @@ io.on('connection',socket=>{
     const id=String(playerToken||randomUUID());
     let code; do{code=makeCode();}while(rooms.has(code));
     const player={id,name:playerName,card:makeCard(),markedNumbers:new Set(),connected:true,socketId:socket.id};
-    const room={code,hostId:id,status:'lobby',pattern:'straight',players:new Map([[id,player]]),calledNumbers:[],winner:null,messages:[]};
+    const room={code,hostId:id,status:'lobby',pattern:'straight',players:new Map([[id,player]]),calledNumbers:[],winner:null,messages:[],typingPlayers:new Set()};
     rooms.set(code,room); attachPlayer(socket,room,player);
   });
 
@@ -96,6 +96,7 @@ io.on('connection',socket=>{
   socket.on('room:reconnect',({code,playerToken,name}={})=>{
     const room=rooms.get(String(code||'').toUpperCase()), player=room?.players.get(String(playerToken||''));
     if(!room||!player) return error(socket,'Your previous game session is no longer available. Join the room again.');
+    if(room.typingPlayers.delete(player.id))io.to(room.code).emit('chat:typing',{playerId:player.id,typing:false});
     const previousSocketId=player.socketId; player.socketId=null; if(previousSocketId && previousSocketId!==socket.id) io.sockets.sockets.get(previousSocketId)?.disconnect(true);
     if(name) player.name=cleanName(name)||player.name;
     attachPlayer(socket,room,player);
@@ -103,8 +104,18 @@ io.on('connection',socket=>{
 
   socket.on('room:leave',()=>{
     const room=rooms.get(socket.data.roomCode), id=socket.data.playerId;
-    if(room&&id){socket.leave(room.code);removePlayer(room,id);}
+    if(room&&id){
+      if(room.typingPlayers.delete(id))io.to(room.code).emit('chat:typing',{playerId:id,typing:false});
+      socket.leave(room.code);removePlayer(room,id);
+    }
     socket.data.roomCode=null;socket.data.playerId=null;
+  });
+
+  socket.on('game:card-change',()=>{
+    const room=rooms.get(socket.data.roomCode), player=room?.players.get(socket.data.playerId);
+    if(!room||!player)return;
+    if(room.status!=='lobby')return error(socket,'You can only change your card before the game starts.');
+    player.card=makeCard();player.markedNumbers=new Set();emitRoom(room);
   });
 
   socket.on('game:pattern',({pattern}={})=>{
@@ -155,13 +166,25 @@ io.on('connection',socket=>{
     const room=rooms.get(socket.data.roomCode), player=room?.players.get(socket.data.playerId);
     const body=String(message||'').trim().replace(/[<>]/g,'').slice(0,240);
     if(!room||!player||!body)return;
+    if(room.typingPlayers.delete(player.id))io.to(room.code).emit('chat:typing',{playerId:player.id,typing:false});
     room.messages.push({id:randomUUID(),playerId:player.id,name:player.name,message:body,at:Date.now()});
     room.messages=room.messages.slice(-100);emitRoom(room);
+  });
+
+  socket.on('chat:typing',({typing}={})=>{
+    const room=rooms.get(socket.data.roomCode), player=room?.players.get(socket.data.playerId);
+    if(!room||!player)return;
+    const isTyping=Boolean(typing), wasTyping=room.typingPlayers.has(player.id);
+    if(isTyping===wasTyping)return;
+    if(isTyping)room.typingPlayers.add(player.id);
+    else room.typingPlayers.delete(player.id);
+    socket.to(room.code).emit('chat:typing',{playerId:player.id,name:player.name,typing:isTyping});
   });
 
   socket.on('disconnect',()=>{
     const room=rooms.get(socket.data.roomCode),player=room?.players.get(socket.data.playerId);
     if(!room||!player||player.socketId!==socket.id)return;
+    if(room.typingPlayers.delete(player.id))io.to(room.code).emit('chat:typing',{playerId:player.id,typing:false});
     player.connected=false;player.socketId=null;player.disconnectAt=Date.now();
     const disconnectedAt=player.disconnectAt;
     emitRoom(room);
