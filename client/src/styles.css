@@ -127,3 +127,8 @@
 @media(prefers-reduced-motion:reduce){.typing-dots i{animation:none}}
 .player-avatar{background:hsl(var(--chat-hue) 46% 31%);border:1px solid hsl(var(--chat-hue) 72% 62% / .35);color:hsl(var(--chat-hue) 92% 82%)}
 .typing-indicator{flex-shrink:0;margin:0 3px 8px}
+.current-ball.shaking{animation:bingo-ball-shake .13s ease-in-out infinite}
+@keyframes bingo-ball-shake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-4px) rotate(-5deg)}75%{transform:translateX(4px) rotate(5deg)}}
+.footer-credit-link{color:#b0a5ff;text-decoration:none}
+.footer-credit-link:hover,.footer-credit-link:focus-visible{color:#fff;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){.current-ball.shaking{animation:none}}

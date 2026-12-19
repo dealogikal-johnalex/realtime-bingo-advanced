@@ -26,6 +26,7 @@ const roomView = room => ({
   code: room.code, hostId: room.hostId, status: room.status, pattern: room.pattern,
   players: [...room.players.values()].map(({ id, name, card, markedNumbers, connected }) => ({ id, name, card, markedNumbers: [...markedNumbers], connected })),
   calledNumbers: room.calledNumbers, currentNumber: room.calledNumbers.at(-1) || null,
+  drawing: room.drawing,
   winner: room.winner, messages: room.messages
 });
 const emitRoom = room => io.to(room.code).emit('room:update', roomView(room));
@@ -77,7 +78,7 @@ io.on('connection',socket=>{
     const id=String(playerToken||randomUUID());
     let code; do{code=makeCode();}while(rooms.has(code));
     const player={id,name:playerName,card:makeCard(),markedNumbers:new Set(),connected:true,socketId:socket.id};
-    const room={code,hostId:id,status:'lobby',pattern:'straight',players:new Map([[id,player]]),calledNumbers:[],winner:null,messages:[],typingPlayers:new Set()};
+    const room={code,hostId:id,status:'lobby',pattern:'straight',players:new Map([[id,player]]),calledNumbers:[],winner:null,messages:[],typingPlayers:new Set(),drawing:false,drawTimer:null};
     rooms.set(code,room); attachPlayer(socket,room,player);
   });
 
@@ -135,9 +136,19 @@ io.on('connection',socket=>{
   socket.on('game:draw',()=>{
     const room=rooms.get(socket.data.roomCode);
     if(!room||room.hostId!==socket.data.playerId) return error(socket,'Only the host can draw numbers.');
-    if(room.status!=='playing'||room.calledNumbers.length>=75||room.winner)return;
-    const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!room.calledNumbers.includes(n));
-    room.calledNumbers.push(remaining[randomInt(remaining.length)]); emitRoom(room);
+    if(room.status!=='playing'||room.calledNumbers.length>=75||room.winner||room.drawing)return;
+    const delay=randomInt(3000,5001);
+    room.drawing=true;
+    io.to(room.code).emit('game:drawing',{durationMs:delay});
+    emitRoom(room);
+    room.drawTimer=setTimeout(()=>{
+      room.drawTimer=null;
+      if(rooms.get(room.code)!==room||!room.drawing)return;
+      room.drawing=false;
+      if(room.status!=='playing'||room.calledNumbers.length>=75||room.winner){emitRoom(room);return;}
+      const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!room.calledNumbers.includes(n));
+      room.calledNumbers.push(remaining[randomInt(remaining.length)]); emitRoom(room);
+    },delay);
   });
 
   socket.on('game:mark',({number,marked}={})=>{
@@ -157,6 +168,8 @@ io.on('connection',socket=>{
   socket.on('game:play-again',()=>{
     const room=rooms.get(socket.data.roomCode);
     if(!room||room.hostId!==socket.data.playerId)return error(socket,'Only the host can start a new round.');
+    if(room.drawTimer)clearTimeout(room.drawTimer);
+    room.drawTimer=null;room.drawing=false;
     room.status='lobby';room.calledNumbers=[];room.winner=null;
     for(const p of room.players.values()){p.card=makeCard();p.markedNumbers=new Set();}
     emitRoom(room);
