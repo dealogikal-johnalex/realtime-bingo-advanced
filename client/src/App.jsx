@@ -1,0 +1,88 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import { Copy, Users, Trophy, Sparkles, Radio, LogOut, Volume2, VolumeX, Send, MessageCircle } from 'lucide-react';
+
+const SERVER = import.meta.env.VITE_SERVER_URL || (import.meta.env.PROD ? window.location.origin : 'http://localhost:4000');
+const socket = io(SERVER, { autoConnect: true });
+const letters = ['B','I','N','G','O'];
+const patterns = [['straight','Straight line (row, column or diagonal)'],['four-corners','Four corners'],['blackout','Blackout (cover all numbers)'],['cross','Cross (+)'],['x','X pattern'],['postage-stamp','Postage stamp (top-left 2×2)'],['frame','Outside frame']];
+const getToken=()=>{let token=localStorage.getItem('bingo_player_token');if(!token){token=crypto.randomUUID();localStorage.setItem('bingo_player_token',token);}return token;};
+const playTone=(kind='tap')=>{try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.connect(gain);gain.connect(ctx.destination);const now=ctx.currentTime,seq=kind==='win'?[660,880,1100]:kind==='draw'?[520,720]:[440];seq.forEach((f,i)=>osc.frequency.setValueAtTime(f,now+i*.11));gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.12,now+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+seq.length*.12);osc.start(now);osc.stop(now+seq.length*.12+.02);osc.onended=()=>ctx.close();}catch{}};
+
+export default function App() {
+  const [name,setName] = useState(localStorage.getItem('bingo_name') || '');
+  const [code,setCode] = useState(localStorage.getItem('bingo_room') || '');
+  const [room,setRoom] = useState(null);
+  const [error,setError] = useState('');
+  const [copied,setCopied] = useState(false);
+  const [markMode,setMarkMode] = useState(localStorage.getItem('bingo_mark_mode') || 'manual');
+  const [soundOn,setSoundOn] = useState(localStorage.getItem('bingo_sound') !== 'off');
+  const [chatText,setChatText] = useState('');
+  const chatEndRef=useRef(null);
+  const lastWinnerRef=useRef(null);
+  const [connected,setConnected] = useState(socket.connected);
+
+  useEffect(() => {
+    const onConnect=()=>{setConnected(true);const savedRoom=localStorage.getItem('bingo_room'),token=localStorage.getItem('bingo_player_token');if(savedRoom&&token)socket.emit('room:reconnect',{code:savedRoom,playerToken:token,name:localStorage.getItem('bingo_name')||name});};
+    const onDisconnect=()=>setConnected(false);
+    const onJoined=data=>{setRoom(data);setCode(data.code);localStorage.setItem('bingo_room',data.code);setError('');};
+    const onUpdate=data=>{setRoom(previous=>{if(soundOn&&data.calledNumbers?.length>(previous?.calledNumbers?.length||0))playTone('draw');if(soundOn&&data.winner&&data.winner.id!==lastWinnerRef.current)playTone('win');lastWinnerRef.current=data.winner?.id||null;return data;});};
+    const onError=message=>setError(message);
+    socket.on('connect',onConnect);socket.on('disconnect',onDisconnect);socket.on('room:joined',onJoined);socket.on('room:update',onUpdate);socket.on('app:error',onError);
+    if(socket.connected)onConnect();
+    return ()=>{socket.off('connect',onConnect);socket.off('disconnect',onDisconnect);socket.off('room:joined',onJoined);socket.off('room:update',onUpdate);socket.off('app:error',onError);};
+  },[soundOn,name]);
+  const playerToken=localStorage.getItem('bingo_player_token');
+  const me = room?.players.find(p=>p.id===playerToken);
+  const isHost = room?.hostId===playerToken;
+  const called = useMemo(()=>new Set(room?.calledNumbers || []),[room?.calledNumbers]);
+  const marked = useMemo(()=>new Set(me?.markedNumbers || []),[me?.markedNumbers]);
+  useEffect(() => {
+    if (!room || room.status !== 'playing' || markMode !== 'auto' || !me) return;
+    (room.calledNumbers || []).forEach(number => {
+      if (!marked.has(number)) socket.emit('game:mark', { number, marked: true });
+    });
+  }, [room?.calledNumbers, room?.status, markMode, me?.id, me?.markedNumbers]);
+  const setMode = mode => { setMarkMode(mode); localStorage.setItem('bingo_mark_mode', mode); };
+  const toggleMark = value => {
+    if (value === 'FREE' || !called.has(value) || room?.status !== 'playing' || markMode === 'auto') return;
+    socket.emit('game:mark', { number: value, marked: !marked.has(value) });
+  };
+  const saveName = value => {setName(value);localStorage.setItem('bingo_name',value);};
+  const create = () => {setError('');socket.emit('room:create',{name,playerToken:getToken()});};
+  const join = () => {setError('');socket.emit('room:join',{name,code,playerToken:getToken()});};
+  const leave = () => {socket.emit('room:leave');setRoom(null);localStorage.removeItem('bingo_room');localStorage.removeItem('bingo_player_token');localStorage.removeItem('bingo_mark_mode');setMarkMode('manual');};
+  const copyCode = async () => {try {await navigator.clipboard.writeText(room.code);setCopied(true);setTimeout(()=>setCopied(false),1400);} catch {setError('Could not copy automatically. Select the room code to copy it.');}};
+  const markCell = value => value==='FREE' || marked.has(value);
+  const toggleSound=()=>{const next=!soundOn;setSoundOn(next);localStorage.setItem('bingo_sound',next?'on':'off');if(next)playTone('tap');};
+  const sendChat=e=>{e.preventDefault();if(!chatText.trim())return;socket.emit('chat:send',{message:chatText});setChatText('');};
+  const choosePattern=value=>socket.emit('game:pattern',{pattern:value});
+  useEffect(()=>{chatEndRef.current?.scrollIntoView({behavior:'smooth'});},[room?.messages?.length]);
+
+  return <main className="shell">
+    <header className="topbar"><a className="brand" href="#"><span className="brand-icon">B</span><span>Bingo<span className="brand-light">Together</span></span></a><div className="status"><i className={connected?'online':'offline'}/>{connected?'Connected':'Reconnecting…'}</div></header>
+    {!room ? <section className="landing">
+      <div className="hero"><div className="eyebrow"><Sparkles size={15}/> MULTIPLAYER BINGO</div><h1>Good times.<br/><span>One number at a time.</span></h1><p>Create a room, invite your friends, and play bingo together in real time — wherever everyone is.</p>
+        <div className="join-card"><label>Your display name</label><input value={name} onChange={e=>saveName(e.target.value)} placeholder="e.g. Alex" maxLength={20}/><div className="card-divider"/><button className="primary" disabled={!name.trim()||!connected} onClick={create}>Create a room <span>→</span></button><div className="or"><span/>OR<span/></div><label>Have a room code?</label><div className="join-row"><input value={code} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder="ENTER CODE" maxLength={6}/><button className="secondary" disabled={!name.trim()||code.trim().length!==6||!connected} onClick={join}>Join</button></div>{error&&<div className="error">{error}</div>}</div>
+        <div className="feature-row"><span><Radio size={16}/> Live number calling</span><span><Users size={16}/> Up to 30 players</span><span><Trophy size={16}/> First to BINGO</span></div>
+      </div><div className="preview"><div className="preview-glow"/><div className="mini-card"><div className="mini-head">{letters.map(l=><b key={l}>{l}</b>)}</div>{Array.from({length:25},(_,i)=><div key={i} className={`mini-cell ${[1,7,12,18,23].includes(i)?'hit':''} ${i===12?'free':''}`}>{i===12?'★':[8,21,4,13,11,2,6,9,1,14,3,10,5,12,7,15,2,4,8,13,6,9,1,11,3][i]}</div>)}</div><div className="float-tag tag-one">✦ LET'S PLAY!</div><div className="float-tag tag-two">BINGO! 🏆</div></div>
+    </section> : <section className="game">
+      <div className="game-head"><div><div className="eyebrow">ROOM CODE</div><div className="room-code" onClick={copyCode}>{room.code}<button title="Copy room code"><Copy size={15}/></button>{copied&&<small>Copied!</small>}</div></div><div className="head-actions"><button className="sound-toggle" onClick={toggleSound} title={soundOn?"Mute sounds":"Enable sounds"}>{soundOn?<Volume2 size={16}/>:<VolumeX size={16}/>}</button><span className="player-count"><Users size={16}/>{room.players.length} players</span><button className="leave" onClick={leave}><LogOut size={15}/> Leave</button></div></div>
+      <div className="game-layout"><div className="board-panel"><div className="section-title"><div><h2>Your bingo card</h2><p>{markMode==='manual'?'Click a called number on your card to mark or unmark it.':'Called numbers are marked automatically.'}</p></div><span className={`game-state ${room.status}`}>{room.status==='lobby'?'WAITING':room.status==='playing'?'LIVE':'FINISHED'}</span></div>
+        {isHost&&room.status==='lobby'&&<div className="pattern-picker"><label htmlFor="winning-pattern">Winning pattern</label><select id="winning-pattern" value={room.pattern||'straight'} onChange={e=>choosePattern(e.target.value)}>{patterns.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></div>}
+        {!isHost&&<div className="pattern-note">Winning pattern: <b>{patterns.find(([v])=>v===room.pattern)?.[1]||'Straight line'}</b></div>}
+        <div className="mark-mode"><span>Marking mode</span><div><button className={markMode==='manual'?'selected':''} onClick={()=>setMode('manual')}>Manual <small>DEFAULT</small></button><button className={markMode==='auto'?'selected':''} onClick={()=>setMode('auto')}>Automatic</button></div></div>
+        {me&&<div className="bingo-card"><div className="bingo-head">{letters.map(l=><div key={l}>{l}</div>)}</div><div className="bingo-grid">{me.card.flatMap((row,r)=>row.map((value,c)=><button type="button" key={`${r}-${c}`} onClick={()=>toggleMark(value)} disabled={value==='FREE'||!called.has(value)||room.status!=='playing'||markMode==='auto'} className={`bingo-cell ${markCell(value)?'marked':''} ${value==='FREE'?'free':''} ${called.has(value)&&!marked.has(value)&&markMode==='manual'&&room.status==='playing'?'markable':''}`} title={value==='FREE'?'Free space':called.has(value)?(marked.has(value)?'Click to unmark':'Click to mark'):'Waiting for this number'}><span>{value==='FREE'?'★':value}</span></button>))}</div></div>}
+        {room.status==='lobby'&&<div className="waiting"><div className="avatar-stack">{room.players.slice(0,5).map((p,i)=><span key={p.id} style={{zIndex:5-i}}>{p.name[0]?.toUpperCase()}</span>)}</div><div><b>Waiting for everyone</b><p>Share the room code to invite players.</p></div>{isHost&&<button className="primary start" onClick={()=>socket.emit('game:start')}>Start game →</button>}</div>}
+        {room.status==='playing'&&<div className="claim-wrap"><button className="claim" onClick={()=>socket.emit('game:claim')}>✦ &nbsp; CLAIM BINGO!</button><small>Complete the selected pattern: {patterns.find(([v])=>v===room.pattern)?.[1]||"Straight line"}.</small></div>}
+        {room.status==='finished'&&<div className="winner"><Trophy size={25}/><div><b>{room.winner?.name} wins!</b><p>Congratulations! That’s a BINGO.</p></div>{isHost&&<button className="primary" onClick={()=>socket.emit('game:play-again')}>Play again</button>}</div>}
+      </div><aside className="sidebar"><div className="draw-panel"><div className="section-title"><div><h3>Number caller</h3><p>{room.status==='lobby'?'Ready when you are':room.status==='finished'?'Game complete':'Numbers called'}</p></div><Radio size={19}/></div><div className="current-ball">{room.currentNumber?<><small>{'BINGO'[Math.ceil(room.currentNumber/15)-1]}</small><strong>{room.currentNumber}</strong></>:<span>—</span>}</div>{isHost&&room.status==='playing'&&<button className="primary draw" disabled={room.calledNumbers.length>=75} onClick={()=>socket.emit('game:draw')}>Draw next number</button>}{!isHost&&room.status==='playing'&&<div className="host-note">The host is calling the numbers.</div>}<div className="called-count">{room.calledNumbers.length} of 75 numbers called</div></div>
+        <div className="players-panel"><h3>Players <span>{room.players.length}</span></h3>{room.players.map((p,i)=><div className="player" key={p.id}><span className="player-avatar">{p.name[0]?.toUpperCase()}</span><span>{p.name}{p.id===room.hostId&&<small>HOST</small>}{p.connected===false&&<small className="offline-label">RECONNECTING</small>}</span>{p.id===playerToken&&<em>You</em>}</div>)}</div>
+      </aside></div>
+      <div className="chat-panel"><div className="section-title"><div><h3><MessageCircle size={16}/> Room chat</h3><p>Messages are shared with everyone in this room</p></div><span>{room.messages?.length||0}</span></div><div className="chat-messages">{(room.messages||[]).map(msg=><div className={`chat-message ${msg.playerId===me?.id?'mine':''}`} key={msg.id}><b>{msg.name}</b><p>{msg.message}</p></div>)}{!(room.messages||[]).length&&<div className="chat-empty">Say hello to the room 👋</div>}<div ref={chatEndRef}/></div><form className="chat-form" onSubmit={sendChat}><input value={chatText} onChange={e=>setChatText(e.target.value)} placeholder="Write a message…" maxLength={240}/><button type="submit" disabled={!chatText.trim()}><Send size={16}/></button></form></div>
+      <div className="called-panel"><div className="section-title"><div><h3>Called numbers</h3><p>Mark called numbers by clicking them on your card</p></div><b>{room.calledNumbers.length}/75</b></div><div className="number-grid">{Array.from({length:75},(_,i)=>i+1).map(n=><span key={n} className={called.has(n)?'called':''}>{n}</span>)}</div></div>
+      {error&&<div className="toast" onClick={()=>setError('')}>{error} <b>×</b></div>}
+    </section>}
+    <footer>Made for game nights <span>•</span> Bingo Together</footer>
+  </main>;
+}
