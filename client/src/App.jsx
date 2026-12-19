@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Copy, Users, Trophy, Sparkles, Radio, LogOut, Volume2, VolumeX, Send, MessageCircle } from 'lucide-react';
+import { Copy, Users, Trophy, Sparkles, Radio, LogOut, Volume2, VolumeX, Send, MessageCircle, X } from 'lucide-react';
 
 const SERVER = import.meta.env.VITE_SERVER_URL || (import.meta.env.PROD ? window.location.origin : 'http://localhost:4000');
 const socket = io(SERVER, { autoConnect: true });
@@ -18,6 +18,7 @@ export default function App() {
   const [markMode,setMarkMode] = useState(localStorage.getItem('bingo_mark_mode') || 'manual');
   const [soundOn,setSoundOn] = useState(localStorage.getItem('bingo_sound') !== 'off');
   const [chatText,setChatText] = useState('');
+  const [aboutOpen,setAboutOpen] = useState(false);
   const chatEndRef=useRef(null);
   const lastWinnerRef=useRef(null);
   const [connected,setConnected] = useState(socket.connected);
@@ -58,6 +59,12 @@ export default function App() {
   const sendChat=e=>{e.preventDefault();if(!chatText.trim())return;socket.emit('chat:send',{message:chatText});setChatText('');};
   const choosePattern=value=>socket.emit('game:pattern',{pattern:value});
   useEffect(()=>{chatEndRef.current?.scrollIntoView({behavior:'smooth'});},[room?.messages?.length]);
+  useEffect(()=>{
+    if(!aboutOpen)return;
+    const closeOnEscape=event=>{if(event.key==='Escape')setAboutOpen(false);};
+    window.addEventListener('keydown',closeOnEscape);
+    return ()=>window.removeEventListener('keydown',closeOnEscape);
+  },[aboutOpen]);
 
   return <main className="shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-icon">B</span><span>Bingo<span className="brand-light">Together</span></span></a><div className="status"><i className={connected?'online':'offline'}/>{connected?'Connected':'Reconnecting…'}</div></header>
@@ -83,6 +90,16 @@ export default function App() {
       <div className="called-panel"><div className="section-title"><div><h3>Called numbers</h3><p>Mark called numbers by clicking them on your card</p></div><b>{room.calledNumbers.length}/75</b></div><div className="number-grid">{Array.from({length:75},(_,i)=>i+1).map(n=><span key={n} className={called.has(n)?'called':''}>{n}</span>)}</div></div>
       {error&&<div className="toast" onClick={()=>setError('')}>{error} <b>×</b></div>}
     </section>}
-    <footer>Made for game nights <span>•</span> Bingo Together</footer>
+    <footer><button className="about-trigger" onClick={()=>setAboutOpen(true)}>Made with ❤️</button><span>•</span>Bingo Together</footer>
+    {aboutOpen&&<div className="about-backdrop" onClick={()=>setAboutOpen(false)}>
+      <section className="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title" onClick={event=>event.stopPropagation()}>
+        <button className="about-close" onClick={()=>setAboutOpen(false)} aria-label="Close About us dialog" autoFocus><X size={18}/></button>
+        <div className="eyebrow"><Sparkles size={15}/> OUR STORY</div>
+        <h2 id="about-title">About us</h2>
+        <p>Bingo Together was made to bring friends closer, one number at a time. Create a room, invite your people, and enjoy game night wherever everyone is.</p>
+        <div className="about-credit"><span>Developed with care by</span><strong>John Alex Ladra</strong></div>
+        <div className="about-thanks"><h3>With many thanks to our friends</h3><ul>{['Marjorie Ladra','Ranne Aiko','Hg Villaver','Marie Jane & Fred Elivera','Nheile Pasaje','HG'].map(friend=><li key={friend}>{friend}</li>)}</ul></div>
+      </section>
+    </div>}
   </main>;
 }
