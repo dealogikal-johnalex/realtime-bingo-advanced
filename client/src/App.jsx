@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Copy, Users, Trophy, Sparkles, Radio, LogOut, Volume2, VolumeX, Send, MessageCircle, X } from 'lucide-react';
+import { Copy, Users, Trophy, Sparkles, Radio, LogOut, Volume2, VolumeX, Send, MessageCircle, X, ChevronDown } from 'lucide-react';
+import { getWinningCells } from './winningPattern.js';
 
 const SERVER = import.meta.env.VITE_SERVER_URL || (import.meta.env.PROD ? window.location.origin : 'http://localhost:4000');
 const socket = io(SERVER, { autoConnect: true });
@@ -19,6 +20,7 @@ export default function App() {
   const [soundOn,setSoundOn] = useState(localStorage.getItem('bingo_sound') !== 'off');
   const [chatText,setChatText] = useState('');
   const [aboutOpen,setAboutOpen] = useState(false);
+  const [winnerOpen,setWinnerOpen] = useState(false);
   const chatEndRef=useRef(null);
   const lastWinnerRef=useRef(null);
   const [connected,setConnected] = useState(socket.connected);
@@ -35,6 +37,13 @@ export default function App() {
   },[soundOn,name]);
   const playerToken=localStorage.getItem('bingo_player_token');
   const me = room?.players.find(p=>p.id===playerToken);
+  const winningPlayer = room?.players.find(player=>player.id===room.winner?.id);
+  const winningCells = useMemo(
+    ()=>winningPlayer?getWinningCells(winningPlayer.card,winningPlayer.markedNumbers,room?.pattern):[],
+    [winningPlayer,room?.pattern]
+  );
+  const winningCellSet = new Set(winningCells.map(([r,c])=>`${r}-${c}`));
+  const winningPattern = patterns.find(([value])=>value===room?.pattern)?.[1]||'Straight line (row, column or diagonal)';
   const isHost = room?.hostId===playerToken;
   const called = useMemo(()=>new Set(room?.calledNumbers || []),[room?.calledNumbers]);
   const marked = useMemo(()=>new Set(me?.markedNumbers || []),[me?.markedNumbers]);
@@ -65,6 +74,16 @@ export default function App() {
     window.addEventListener('keydown',closeOnEscape);
     return ()=>window.removeEventListener('keydown',closeOnEscape);
   },[aboutOpen]);
+  useEffect(()=>{
+    if(room?.status==='finished'&&room.winner)setWinnerOpen(true);
+    else setWinnerOpen(false);
+  },[room?.status,room?.winner?.id]);
+  useEffect(()=>{
+    if(!winnerOpen)return;
+    const closeOnEscape=event=>{if(event.key==='Escape')setWinnerOpen(false);};
+    window.addEventListener('keydown',closeOnEscape);
+    return ()=>window.removeEventListener('keydown',closeOnEscape);
+  },[winnerOpen]);
 
   return <main className="shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-icon">B</span><span>Bingo<span className="brand-light">Together</span></span></a><div className="status"><i className={connected?'online':'offline'}/>{connected?'Connected':'Reconnecting…'}</div></header>
@@ -76,7 +95,7 @@ export default function App() {
     </section> : <section className="game">
       <div className="game-head"><div><div className="eyebrow">ROOM CODE</div><div className="room-code" onClick={copyCode}>{room.code}<button title="Copy room code"><Copy size={15}/></button>{copied&&<small>Copied!</small>}</div></div><div className="head-actions"><button className="sound-toggle" onClick={toggleSound} title={soundOn?"Mute sounds":"Enable sounds"}>{soundOn?<Volume2 size={16}/>:<VolumeX size={16}/>}</button><span className="player-count"><Users size={16}/>{room.players.length} players</span><button className="leave" onClick={leave}><LogOut size={15}/> Leave</button></div></div>
       <div className="game-layout"><div className="board-panel"><div className="section-title"><div><h2>Your bingo card</h2><p>{markMode==='manual'?'Click a called number on your card to mark or unmark it.':'Called numbers are marked automatically.'}</p></div><span className={`game-state ${room.status}`}>{room.status==='lobby'?'WAITING':room.status==='playing'?'LIVE':'FINISHED'}</span></div>
-        {isHost&&room.status==='lobby'&&<div className="pattern-picker"><label htmlFor="winning-pattern">Winning pattern</label><select id="winning-pattern" value={room.pattern||'straight'} onChange={e=>choosePattern(e.target.value)}>{patterns.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></div>}
+        {isHost&&room.status==='lobby'&&<div className="pattern-picker"><label htmlFor="winning-pattern">Winning pattern</label><div className="pattern-select"><select id="winning-pattern" value={room.pattern||'straight'} onChange={e=>choosePattern(e.target.value)}>{patterns.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div></div>}
         {!isHost&&<div className="pattern-note">Winning pattern: <b>{patterns.find(([v])=>v===room.pattern)?.[1]||'Straight line'}</b></div>}
         <div className="mark-mode"><span>Marking mode</span><div><button className={markMode==='manual'?'selected':''} onClick={()=>setMode('manual')}>Manual <small>DEFAULT</small></button><button className={markMode==='auto'?'selected':''} onClick={()=>setMode('auto')}>Automatic</button></div></div>
         {me&&<div className="bingo-card"><div className="bingo-head">{letters.map(l=><div key={l}>{l}</div>)}</div><div className="bingo-grid">{me.card.flatMap((row,r)=>row.map((value,c)=><button type="button" key={`${r}-${c}`} onClick={()=>toggleMark(value)} disabled={value==='FREE'||!called.has(value)||room.status!=='playing'||markMode==='auto'} className={`bingo-cell ${markCell(value)?'marked':''} ${value==='FREE'?'free':''} ${called.has(value)&&!marked.has(value)&&markMode==='manual'&&room.status==='playing'?'markable':''}`} title={value==='FREE'?'Free space':called.has(value)?(marked.has(value)?'Click to unmark':'Click to mark'):'Waiting for this number'}><span>{value==='FREE'?'★':value}</span></button>))}</div></div>}
@@ -99,6 +118,27 @@ export default function App() {
         <p>Bingo Together was made to bring friends closer, one number at a time. Create a room, invite your people, and enjoy game night wherever everyone is.</p>
         <div className="about-credit"><span>Developed with care by</span><strong>John Alex Ladra</strong></div>
         <div className="about-thanks"><h3>With many thanks to our friends</h3><ul>{['Marjorie Ladra','Ranne Aiko','Hg Villaver','Marie Jane & Fred Elivera','Nheile Pasaje','HG'].map(friend=><li key={friend}>{friend}</li>)}</ul></div>
+      </section>
+    </div>}
+    {winnerOpen&&room?.winner&&winningPlayer&&<div className="winner-backdrop" onClick={()=>setWinnerOpen(false)}>
+      <section className="winner-dialog" role="dialog" aria-modal="true" aria-labelledby="winner-title" onClick={event=>event.stopPropagation()}>
+        <button className="about-close" onClick={()=>setWinnerOpen(false)} aria-label="Close winner dialog" autoFocus><X size={18}/></button>
+        <div className="eyebrow"><Trophy size={15}/> BINGO!</div>
+        <h2 id="winner-title">{room.winner.name} wins!</h2>
+        <p className="winner-pattern">Winning pattern: <strong>{winningPattern}</strong></p>
+        <div className="winner-card" aria-label={`${room.winner.name}'s winning bingo card`}>
+          <div className="winner-card-head">{letters.map(letter=><span key={letter}>{letter}</span>)}</div>
+          <div className="winner-card-grid">{winningPlayer.card.flatMap((row,r)=>row.map((value,c)=>{
+            const isWinningCell=winningCellSet.has(`${r}-${c}`);
+            const isMarked=value==='FREE'||winningPlayer.markedNumbers.includes(value);
+            return <span key={`${r}-${c}`} className={`winner-card-cell ${isMarked?'is-marked':''} ${isWinningCell?'is-winning':''}`}>{value==='FREE'?'★':value}</span>;
+          }))}</div>
+        </div>
+        <p className="winner-caption">The highlighted cells complete the winning pattern.</p>
+        <div className="winner-actions">
+          {isHost&&<button className="primary" onClick={()=>{setWinnerOpen(false);socket.emit('game:play-again');}}>Play again</button>}
+          <button className="winner-close" onClick={()=>setWinnerOpen(false)}>Close</button>
+        </div>
       </section>
     </div>}
   </main>;

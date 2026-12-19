@@ -63,3 +63,32 @@
 .about-thanks ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .about-thanks li{padding:10px 12px;border-radius:8px;background:#28344a;color:#dce1ed;font-size:12px}
 @media(max-width:520px){.about-dialog{padding:25px 20px}.about-thanks ul{grid-template-columns:1fr}}
+
+.pattern-select{position:relative;flex:0 1 70%;width:70%;max-width:70%;min-width:0}
+.pattern-select select{display:block;width:100%;max-width:none;min-height:42px;padding:9px 38px 9px 12px;border:1px solid #ffffff20;border-radius:8px;background:#121a29;color:#f3f2ff;font:600 14px/1.3 'DM Sans',sans-serif;appearance:none;-webkit-appearance:none;color-scheme:dark;outline:none;touch-action:manipulation}
+.pattern-select select:focus{border-color:#9c8cff;box-shadow:0 0 0 2px #9c8cff35}
+.pattern-select option{background:#121a29;color:#f3f2ff}
+.pattern-select svg{position:absolute;top:50%;right:12px;transform:translateY(-50%);color:#aaa0ff;pointer-events:none}
+.winner-backdrop{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:16px;background:#070a12d9;backdrop-filter:blur(5px)}
+.winner-dialog{position:relative;width:min(100%,460px);max-height:min(92vh,760px);overflow:auto;padding:28px;border:1px solid #ffffff20;border-radius:18px;background:#1b2435;box-shadow:0 24px 80px #0009}
+.winner-dialog h2{margin:12px 40px 6px 0;font:700 29px Outfit;color:#fff}
+.winner-pattern{margin:0 0 18px;color:#aab2c5;font-size:12px;line-height:1.5}
+.winner-pattern strong{color:#c6baff}
+.winner-card{max-width:360px;margin:0 auto;padding:10px;border:1px solid #ffffff16;border-radius:12px;background:#121a29}
+.winner-card-head,.winner-card-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.winner-card-head{margin-bottom:5px}
+.winner-card-head span{padding:3px;text-align:center;color:#a696ff;font:800 17px Outfit}
+.winner-card-cell{display:grid;place-items:center;aspect-ratio:1;min-width:0;border-radius:6px;background:#28344a;color:#e5e9f2;font:700 clamp(12px,4vw,17px) Outfit}
+.winner-card-cell.is-marked{background:#6255bd;color:#fff}
+.winner-card-cell.is-winning{background:#f0bd65;color:#302614;box-shadow:inset 0 0 0 2px #ffe2a2,0 0 12px #f0bd6545}
+.winner-caption{margin:12px 0 0;text-align:center;color:#909cb1;font-size:11px}
+.winner-actions{display:flex;justify-content:center;gap:9px;margin-top:18px}
+.winner-actions .primary,.winner-close{min-width:110px;padding:11px 16px;border-radius:8px;font-size:12px;font-weight:700}
+.winner-close{background:#2a354c;color:#dce1ed}
+@media(max-width:520px){
+  .pattern-picker .pattern-select{width:100%;max-width:none;flex:1}
+  .pattern-select select{font-size:16px}
+  .winner-dialog{padding:24px 18px}
+  .winner-card{padding:7px}
+  .winner-card-head,.winner-card-grid{gap:4px}
+}
