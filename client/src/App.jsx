@@ -133,15 +133,15 @@ export default function App() {
       <div className="called-panel"><div className="section-title"><div><h3>Called numbers</h3><p>Mark called numbers by clicking them on your card</p></div><b>{room.calledNumbers.length}/75</b></div><div className="number-grid">{Array.from({length:75},(_,i)=>i+1).map(n=><span key={n} className={called.has(n)?'called':''}>{n}</span>)}</div></div>
       {error&&<div className="toast" onClick={()=>setError('')}>{error} <b>×</b></div>}
     </section>}
-    <footer><button className="about-trigger" onClick={()=>setAboutOpen(true)}>Made with ❤️</button><span>•</span>Bingo Together <span>•</span> © {new Date().getFullYear()} <a className="footer-credit-link" href="https://johnalexladra.com" target="_blank" rel="noopener noreferrer">John Alex Ladra</a></footer>
+    <footer><button className="about-trigger" onClick={()=>setAboutOpen(true)}>Made with ❤️</button><span>•</span> Bingo Together © {new Date().getFullYear()} by <a className="footer-credit-link" href="https://johnalexladra.com" target="_blank" rel="noopener noreferrer">John Alex Ladra</a></footer>
     {aboutOpen&&<div className="about-backdrop" onClick={()=>setAboutOpen(false)}>
       <section className="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title" onClick={event=>event.stopPropagation()}>
         <button className="about-close" onClick={()=>setAboutOpen(false)} aria-label="Close About us dialog" autoFocus><X size={18}/></button>
         <div className="eyebrow"><Sparkles size={15}/> OUR STORY</div>
         <h2 id="about-title">About us</h2>
         <p>Bingo Together was made to bring friends closer, one number at a time. Create a room, invite your people, and enjoy game night wherever everyone is.</p>
-        <div className="about-credit"><span>Developed with care by</span><strong>John Alex Ladra</strong></div>
-        <div className="about-thanks"><h3>With many thanks to our friends</h3><ul>{['Marjorie Ladra','Ranne Aiko','Hg Villaver','Marie Jane & Fred Elivera','Nheile Pasaje','HG'].map(friend=><li key={friend}>{friend}</li>)}</ul></div>
+        <div className="about-credit"><span>Developed with care by</span><strong>Marjorie & John Alex Ladra</strong></div>
+        <div className="about-thanks"><h3>With many thanks to our friends</h3><ul>{['Ranne Aiko & special someone','Hg Villaver','Marie Jane & Fred Elivera','Nheille & Apple Pasaje','Romelyn'].map(friend=><li key={friend}>{friend}</li>)}</ul></div>
       </section>
     </div>}
     {winnerOpen&&room?.winner&&winningPlayer&&<div className="winner-backdrop" onClick={()=>setWinnerOpen(false)}>
